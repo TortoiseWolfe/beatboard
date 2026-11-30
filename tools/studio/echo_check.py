@@ -70,7 +70,7 @@ def main(argv):
                 continue
             lat = saved["lat"][0]                                                # [frames, 64]
             dist = (lat - silence[: lat.shape[0]]).norm(dim=1).tolist()
-            runs = blank_echo.echo_runs(dist)
+            runs = blank_echo.found_runs(dist)
             torch.save(saved["lat"], os.path.join(d, "latents.pt"))
             with open(os.path.join(d, "dist.json"), "w") as f:
                 json.dump([round(x, 2) for x in dist], f)

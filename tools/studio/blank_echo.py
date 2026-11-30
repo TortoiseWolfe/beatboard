@@ -19,8 +19,12 @@ RATIO = 0.65      # the gap test calls a frame blank when its distance to the bl
 GUARD_RATIO = 0.85  # the guard acts a little wider than the test judges, so a frame sitting on the test's line is not left behind
 MIN_LEN = 4       # frames (40 ms each): 0.16 s, the shortest gap a listener hears (the factory's gap check starts at 0.15 s)
 MAX_LEN = 40      # frames (1.6 s); longer runs are an intro, a break or an ending the model meant
-JOIN = 2          # runs this close together (frames) count as one
-T_MAX = 1.0       # the guard runs from the first sampler step (t = 1.0); the lean toward the blank is already there at step 0
+POCKET_RATIO = 0.70  # a 1 to 3 frame pocket (see pocket_runs) counts when it sits under this share of the median distance
+POCKET_MAX = 3    # frames: a pocket is shorter than MIN_LEN
+SIDE = 2          # frames of song that must sit on each side of a pocket (a fade-out into silence is not a pocket)
+SIDE_RATIO = 0.75  # "song" for those frames: at least this share of the median distance
+JOIN = 2         # runs this close together (frames) count as one
+T_MAX = 1.0      # the guard runs from the first sampler step (t = 1.0); the lean toward the blank is already there at step 0
 SOURCE_TOL = 0.05  # the guard runs only when the model's source IS the blank (text-to-music), within this per value
 
 
@@ -59,6 +63,46 @@ def echo_runs(dist, ratio=RATIO, min_len=MIN_LEN, max_len=MAX_LEN, join=JOIN):
     return [(a, b) for a, b in runs if min_len <= b - a <= max_len and a > 0 and b < n]
 
 
+def pocket_runs(dist, ratio=POCKET_RATIO, max_len=POCKET_MAX, skip=(), core=None):
+    """Frame ranges [(start, end)) of pockets: 1 to POCKET_MAX frames (40 to 120 ms) sitting under `ratio` of the median distance.
+    Too short for echo_runs (MIN_LEN), but they decode 40 to 45 dB under the music and are heard as a click or a dropped note.
+    The line is stricter than the guard's run line because single frames dip a little on their own. `skip` is a list of ranges
+    (the long runs); a pocket touching one is left to it. A pocket needs SIDE frames of song (at least SIDE_RATIO of the
+    median) on each side, and `core` (default `ratio`) is how near the blank its deepest frame must be; so the fade-out at the end of a take, which slides down to the blank, is never filled."""
+    n = len(dist)
+    if n == 0:
+        return []
+    med = median(dist)
+    limit = ratio * med
+    song = SIDE_RATIO * med    # the frames beside a pocket must be song, or it is part of a fade or a break
+    deep = (core if core is not None else ratio) * med   # a pocket must hold at least one frame this near the blank
+    out, i = [], SIDE
+    while i < n - SIDE:
+        if dist[i] >= limit:
+            i += 1
+            continue
+        j = i
+        while j < n - SIDE and dist[j] < limit:
+            j += 1
+        beside = dist[i - SIDE:i] + dist[j:j + SIDE]
+        if j - i <= max_len and len(beside) == 2 * SIDE and min(beside) >= song and min(dist[i:j]) < deep and not any(i <= e and a <= j for a, e in skip):
+            out.append((i, j))
+        i = j
+    return out
+
+
+def guard_runs(dist, ratio=GUARD_RATIO, pocket_ratio=POCKET_RATIO):
+    """What the guard fills: the long runs (echo_runs at `ratio`) and the pockets (pocket_runs at `pocket_ratio`), in order."""
+    long_runs = echo_runs(dist, ratio=ratio)
+    return sorted(long_runs + pocket_runs(dist, ratio=pocket_ratio, skip=long_runs))
+
+
+def found_runs(dist):
+    """What the gap test looks for in a finished take: long runs and pockets, both at the test's line (RATIO)."""
+    long_runs = echo_runs(dist, ratio=RATIO)
+    return sorted(long_runs + pocket_runs(dist, ratio=POCKET_RATIO, skip=long_runs, core=RATIO))
+
+
 def fill_weights(a, b):
     """For each frame f of a run [a, b), the weight w of the frame after the run: value = (1 - w) * frame[a - 1] + w * frame[b]."""
     span = b - a + 1
@@ -83,7 +127,7 @@ def guard_velocity(xt, vt, t, src):
     for b in range(x0.shape[0]):
         blank = src[b].float()
         dist = (x0[b] - blank).norm(dim=-1).tolist()
-        runs = echo_runs(dist, ratio=GUARD_RATIO)
+        runs = guard_runs(dist)
         found.append(runs)
         med = median(dist)
         for a, e in runs:

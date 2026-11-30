@@ -51,6 +51,78 @@ class EchoRuns(unittest.TestCase):
         self.assertEqual(be.echo_runs(profile(runs=[(100, 110)], level=9.0)), [])
 
 
+class Pockets(unittest.TestCase):
+    """1 to 3 frame pockets: too short for echo_runs, but they decode 40 to 45 dB down (issue 27, the pocket at 15.0 s of seed 303)."""
+
+    def test_a_one_frame_pocket_is_found(self):
+        self.assertEqual(be.pocket_runs(profile(runs=[(100, 101)], level=6.0)), [(100, 101)])
+
+    def test_two_and_three_frame_pockets_are_found(self):
+        d = profile(runs=[(50, 52), (200, 203)], level=6.0)
+        self.assertEqual(be.pocket_runs(d), [(50, 52), (200, 203)])
+
+    def test_four_frames_are_a_run_not_a_pocket(self):
+        self.assertEqual(be.pocket_runs(profile(runs=[(100, 104)], level=6.0)), [])
+        self.assertEqual(be.echo_runs(profile(runs=[(100, 104)], level=6.0)), [(100, 104)])
+
+    def test_a_small_natural_dip_is_not_a_pocket(self):
+        self.assertEqual(be.pocket_runs(profile(runs=[(100, 101)], level=8.5)), [])
+
+    def test_first_and_last_frame_are_never_pockets(self):
+        self.assertEqual(be.pocket_runs(profile(runs=[(0, 1), (399, 400)], level=6.0)), [])
+
+    def test_a_pocket_beside_a_long_run_is_left_to_the_run(self):
+        d = profile(runs=[(100, 110), (111, 112)], level=5.0)
+        self.assertEqual(be.guard_runs(d), [(100, 112)])
+
+    def test_guard_runs_orders_runs_and_pockets(self):
+        d = profile(runs=[(50, 51), (100, 110), (200, 202)], level=5.0)
+        self.assertEqual(be.guard_runs(d), [(50, 51), (100, 110), (200, 202)])
+
+    def test_the_test_sees_what_the_guard_fills(self):
+        d = profile(runs=[(50, 51), (100, 110)], level=5.0)
+        self.assertEqual(be.found_runs(d), [(50, 51), (100, 110)])
+
+    def test_a_fade_out_into_silence_is_not_a_pocket(self):
+        d = profile(n=400)
+        for k, i in enumerate(range(360, 400)):
+            d[i] = 11.0 * max(0.9 - k * 0.025, 0.05)   # slides from 0.9 of the median down to the blank over the last 1.6 s
+        self.assertEqual(be.guard_runs(d), [])
+
+    def test_the_fade_out_of_seed_101_is_left_alone(self):
+        # fixtures/e4-s101.json: the ending slides down to the blank from about 146.5 s (frame 3660); frames 3666-3671 sit under 0.70.
+        d = self.load("e4-s101.json")
+        self.assertEqual([r for r in be.guard_runs(d) if r[0] > 3600], [])
+
+    def test_a_pocket_needs_song_on_both_sides(self):
+        d = profile(runs=[(100, 101)], level=6.0)
+        d[98] = 7.0   # the frame two before is also low: not a clean pocket
+        self.assertEqual(be.pocket_runs(d), [])
+
+    def test_clean_song_has_no_pocket(self):
+        self.assertEqual(be.guard_runs(profile()), [])
+
+    def test_empty(self):
+        self.assertEqual(be.pocket_runs([]), [])
+        self.assertEqual(be.guard_runs([]), [])
+
+    def test_the_pocket_line_is_stricter_than_the_run_line_and_wider_than_the_test(self):
+        self.assertLess(be.POCKET_RATIO, be.GUARD_RATIO)
+        self.assertGreater(be.POCKET_RATIO, be.RATIO)
+
+    def test_the_pocket_left_in_seed_303_after_the_first_guard_is_found(self):
+        # fixtures/e4-s303.json: the finished latents of seed 303 with the guard before pockets existed. The pocket at 15.0 s
+        # (frame 375) sat at 7.0 from the blank, 0.63 of the median 11.1, and was decoded at -46 dB.
+        d = self.load("e4-s303.json")
+        self.assertEqual(be.echo_runs(d), [])                      # too short for the old rule
+        self.assertIn((374, 376), be.guard_runs(d))                # the guard now fills it (frame 374 sat at 0.69, 375 at 0.63)
+        self.assertTrue(any(a <= 375 < b for a, b in be.found_runs(d)))   # and the gap test sees it
+
+    def load(self, name):
+        with open(os.path.join(HERE, "fixtures", name)) as f:
+            return json.load(f)
+
+
 class FillWeights(unittest.TestCase):
     def test_straight_line_between_the_neighbours(self):
         w = be.fill_weights(10, 13)  # frames 10, 11, 12 between frame 9 and frame 13
