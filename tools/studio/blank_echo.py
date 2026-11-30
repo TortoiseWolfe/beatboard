@@ -15,11 +15,12 @@ This file holds the decisions, in plain Python, so the tests need no GPU and no 
 to the model and wires `guard_velocity` into the sampler.
 """
 
-RATIO = 0.65      # a frame is blank when its distance to the blank is under this share of the take's median distance
+RATIO = 0.65      # the gap test calls a frame blank when its distance to the blank is under this share of the take's median distance
+GUARD_RATIO = 0.85  # the guard acts a little wider than the test judges, so a frame sitting on the test's line is not left behind
 MIN_LEN = 4       # frames (40 ms each): 0.16 s, the shortest gap a listener hears (the factory's gap check starts at 0.15 s)
 MAX_LEN = 40      # frames (1.6 s); longer runs are an intro, a break or an ending the model meant
 JOIN = 2          # runs this close together (frames) count as one
-T_MAX = 0.85      # the guard starts once the sampler's time t is at or below this (the first steps' predictions are too blurry)
+T_MAX = 1.0       # the guard runs from the first sampler step (t = 1.0); the lean toward the blank is already there at step 0
 SOURCE_TOL = 0.05  # the guard runs only when the model's source IS the blank (text-to-music), within this per value
 
 
@@ -82,7 +83,7 @@ def guard_velocity(xt, vt, t, src):
     for b in range(x0.shape[0]):
         blank = src[b].float()
         dist = (x0[b] - blank).norm(dim=-1).tolist()
-        runs = echo_runs(dist)
+        runs = echo_runs(dist, ratio=GUARD_RATIO)
         found.append(runs)
         med = median(dist)
         for a, e in runs:

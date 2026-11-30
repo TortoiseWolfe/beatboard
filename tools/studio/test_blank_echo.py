@@ -67,6 +67,10 @@ class RealProfiles(unittest.TestCase):
         with open(os.path.join(HERE, "fixtures", name)) as f:
             return json.load(f)
 
+    def test_guard_acts_wider_than_the_test_judges(self):
+        self.assertGreater(be.GUARD_RATIO, be.RATIO)
+        self.assertEqual(be.T_MAX, 1.0)   # from the first sampler step: the lean is already there at step 0
+
     def test_seed_101_has_its_gaps(self):
         runs = be.echo_runs(self.load("before-s101.json"))
         self.assertGreaterEqual(len(runs), 4)   # the sound has gaps at 1.3, 2.8, 5.1, 6.6 and 57 s
