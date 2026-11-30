@@ -15,8 +15,8 @@ FILE = re.compile(r"_(?P<note>[A-G]#?)(?P<oct>-?\d)_v(?P<vel>\d+)_rr(?P<rr>\d+)\
 
 
 def midi_key(note, octave):
-    """Middle C is C4 = 60."""
-    return 12 * (octave + 1) + NAMES[note]
+    """Middle C is C4 = 60. VSCO trumpet files are named one octave lower than they sound."""
+    return 12 * (octave + 2) + NAMES[note]
 
 
 def parse_name(name):

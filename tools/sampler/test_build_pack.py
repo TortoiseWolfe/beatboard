@@ -99,8 +99,8 @@ class VscoTests(unittest.TestCase):
              "Sum_SHTrumpet_sus_A#3_v1_rr1.wav", "Sum_SHTrumpet_sus_A#3_v3_rr1.wav"]
 
     def test_note_names_use_middle_c_is_60(self):
-        self.assertEqual(vsco.parse_name("x_C4_v1_rr1.wav")["key"], 60)
-        self.assertEqual(vsco.parse_name("x_A#3_v1_rr1.wav")["key"], 58)
+        self.assertEqual(vsco.parse_name("x_C4_v1_rr1.wav")["key"], 72)
+        self.assertEqual(vsco.parse_name("x_A#3_v1_rr1.wav")["key"], 70)
         self.assertIsNone(vsco.parse_name("readme.txt"))
 
     def test_regions_cover_every_key_and_velocity_once(self):
@@ -112,7 +112,7 @@ class VscoTests(unittest.TestCase):
 
     def test_top_recording_is_repitched_up_to_the_range_top(self):
         rs = vsco.regions(self.NAMES, top=79)
-        top = [r for r in rs if r["key"] == 58][0]
+        top = [r for r in rs if r["key"] == 70][0]
         self.assertEqual(top["hikey"], 79)
 
     def test_sfz_text_names_each_file(self):
