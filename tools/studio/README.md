@@ -46,7 +46,13 @@ Cost: the guard from step 0 changes the sampler's path in 7 to 8% of ordinary 0.
 
 ### Untiled decode and "CUDA error: device not ready"
 
-An untiled decode of a 150 s take peaks at about 14.4 GB allocated on an 8 GB card (`max=` in the logs), so the card spills into shared system memory; the tiled decode the studio uses stays near 5.8 GB. See the lane notes (`gaps/repro.log`) for the repeat runs. Do not use `untiled` for anything but the gap test; the studio's own path is tiled.
+What happened: twice the gap test (`echo_check.py ... --variants base,untiled,nodcw`, seeds 101 then 303) printed `untiled seed 303: render FAILED Error: CUDA error: device not ready` in the VAE decode (`conv1d`). What the repeats show (lane notes `gaps/repro.log`, RTX 3060 Ti, 8 GB):
+
+- An untiled decode of a 150 s take peaks at 14.4 GB allocated (`max=` in the logs), nearly twice the card, so the driver pages the rest to system memory. The tiled decode the studio uses peaks near 5.8 GB.
+- Untiled seed 303 as the only render of a fresh process: 5 of 5 runs fine on an idle card, and 2 of 2 with another process holding 5.5 GB (the driver paged that process out, the card read 0.3 GB used again, so this is not a real squeeze). Not reproduced in these 7 tries.
+- Every failure came on the second untiled decode of one process (seed 101 first, then 303), with 1.96 GB of VRAM free before the decode. A third run of that shape found 0.31 GB free, fell back to the CPU decode (`Only 0.31 GB free VRAM; auto-enabling CPU VAE decode`) and had not finished after 20 minutes, so it was stopped.
+
+So the cause is memory left behind by the first full-length decode in the same process, not the seed: the second decode starts with 0.3 to 2 GB free and needs far more. Run each untiled render in its own process, and never use `untiled` for anything but this test; the studio's own path is tiled and never needs the room. The failure was never seen on a tiled render.
 
 Not shown: whether the take sounds right to an ear; the guard also changes the rest of the song (each fill changes the sampler's path), so the music at an old gap's time is not the same music as before.
 
